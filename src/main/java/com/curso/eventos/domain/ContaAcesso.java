@@ -1,7 +1,9 @@
+
 package com.curso.eventos.domain;
 
 import jakarta.persistence.*;
 import java.util.LinkedHashSet;
+import java.util.Objects;
 import java.util.Set;
 
 @Entity
@@ -28,8 +30,8 @@ public class ContaAcesso {
 
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(
-        name = "conta_acesso_perfil",
-        joinColumns = @JoinColumn(name = "conta_acesso_id")
+            name = "conta_acesso_perfil",
+            joinColumns = @JoinColumn(name = "conta_acesso_id")
     )
     @Enumerated(EnumType.STRING)
     @Column(name = "perfil", nullable = false, length = 30)
@@ -42,9 +44,12 @@ public class ContaAcesso {
         if (pessoa == null) {
             throw new IllegalArgumentException("Pessoa obrigatoria");
         }
-        if (login == null || !login.trim().matches("[A-Za-z0-9._-]{3,80}")) {
+
+        if (login == null ||
+                !login.trim().matches("[A-Za-z0-9._-]{3,80}")) {
             throw new IllegalArgumentException("Login invalido");
         }
+
         if (senhaHash == null || !senhaHash.startsWith("{bcrypt}")) {
             throw new IllegalArgumentException("Hash de senha invalido");
         }
@@ -72,7 +77,30 @@ public class ContaAcesso {
         if (novoHash == null || !novoHash.startsWith("{bcrypt}")) {
             throw new IllegalArgumentException("Hash de senha invalido");
         }
+
         this.senhaHash = novoHash;
+    }
+
+    // Aula 14 - Substituir os perfis de uma conta
+    public void substituirPerfis(Set<PerfilAcesso> novosPerfis) {
+        if (novosPerfis == null || novosPerfis.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "A conta deve possuir ao menos um perfil"
+            );
+        }
+
+        this.perfis.clear();
+        this.perfis.addAll(novosPerfis);
+    }
+
+    // Aula 14 - Conceder um perfil a uma conta
+    public void concederPerfil(PerfilAcesso perfil) {
+        this.perfis.add(
+                Objects.requireNonNull(
+                        perfil,
+                        "Perfil é obrigatório"
+                )
+        );
     }
 
     public Long getId() {
@@ -98,5 +126,4 @@ public class ContaAcesso {
     public Set<PerfilAcesso> getPerfis() {
         return java.util.Collections.unmodifiableSet(perfis);
     }
-
 }

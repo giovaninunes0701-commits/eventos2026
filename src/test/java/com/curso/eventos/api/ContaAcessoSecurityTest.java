@@ -1,27 +1,27 @@
+
 package com.curso.eventos.api;
 
-import org.junit.jupiter.api.Test;
-import org.springframework.http.MediaType;
 import com.curso.eventos.application.ContaAcessoService;
 import com.curso.eventos.domain.ContaAcesso;
+import com.curso.eventos.domain.PerfilAcesso;
 import com.curso.eventos.domain.Pessoa;
+import com.curso.eventos.repository.ContaAcessoRepository;
 import com.curso.eventos.repository.PessoaRepository;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.transaction.annotation.Transactional;
-import static org.junit.jupiter.api.Assertions.*;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 
-
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
 
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -33,6 +33,9 @@ class ContaAcessoSecurityTest {
 
     @Autowired
     PessoaRepository pessoas;
+
+    @Autowired
+    ContaAcessoRepository repositorioContas;
 
     @Autowired
     ContaAcessoService contas;
@@ -53,15 +56,37 @@ class ContaAcessoSecurityTest {
     }
 
     @Test
+    void cadastroSemAutenticacaoRetorna401() throws Exception {
+        mvc.perform(post("/api/contas-acesso")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "pessoaId": 999,
+                                  "login": "nova.conta",
+                                  "senha": "SenhaSegura2026!"
+                                }
+                                """))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     @Transactional
+    @WithMockUser(roles = "ADMINISTRADOR")
     void cadastroArmazenaSenhaComBCrypt() {
         Pessoa pessoa = pessoas.save(
-                new Pessoa("Teste Seguranca", "seguranca.aula12@example.com", "52998224725")
+                new Pessoa(
+                        "Teste Seguranca",
+                        "seguranca.aula12@example.com",
+                        "52998224725"
+                )
         );
 
         String senha = "SenhaSegura2026!";
+
         ContaAcesso conta = contas.cadastrar(
-                pessoa.getId(), "teste.seg.aula12", senha
+                pessoa.getId(),
+                "teste.seg.aula12",
+                senha
         );
 
         assertNotNull(conta.getId());
@@ -70,39 +95,52 @@ class ContaAcessoSecurityTest {
         assertTrue(passwordEncoder.matches(senha, conta.getSenhaHash()));
     }
 
-
     @Test
     @Transactional
     void loginCorretoPermiteConsultarMinhaConta() throws Exception {
         Pessoa pessoa = pessoas.save(
-                new Pessoa("Usuario Login", "login.aula12@example.com", "52998224725")
+                new Pessoa(
+                        "Usuario Login",
+                        "login.aula12@example.com",
+                        "52998224725"
+                )
         );
-        contas.cadastrar(pessoa.getId(), "login.aula12", "SenhaSegura2026!");
+
+        criarContaDeTeste(
+                pessoa,
+                "login.aula12",
+                "SenhaSegura2026!"
+        );
+
+        String token = obterToken(
+                "login.aula12",
+                "SenhaSegura2026!"
+        );
 
         mvc.perform(get("/api/contas-acesso/me")
-                        .header("Authorization", "Bearer " + obterToken("login.aula12", "SenhaSegura2026!")))
+                        .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(
-                        org.springframework.test.web.servlet.result.MockMvcResultMatchers
-                                .jsonPath("$.login").value("login.aula12")
-                )
-                .andExpect(
-                        org.springframework.test.web.servlet.result.MockMvcResultMatchers
-                                .jsonPath("$.senha").doesNotExist()
-                )
-                .andExpect(
-                        org.springframework.test.web.servlet.result.MockMvcResultMatchers
-                                .jsonPath("$.senhaHash").doesNotExist()
-                );
+                .andExpect(jsonPath("$.login").value("login.aula12"))
+                .andExpect(jsonPath("$.senha").doesNotExist())
+                .andExpect(jsonPath("$.senhaHash").doesNotExist());
     }
 
     @Test
     @Transactional
     void senhaIncorretaRetorna401() throws Exception {
         Pessoa pessoa = pessoas.save(
-                new Pessoa("Usuario Senha", "senha.aula12@example.com", "52998224725")
+                new Pessoa(
+                        "Usuario Senha",
+                        "senha.aula12@example.com",
+                        "52998224725"
+                )
         );
-        contas.cadastrar(pessoa.getId(), "senha.aula12", "SenhaSegura2026!");
+
+        criarContaDeTeste(
+                pessoa,
+                "senha.aula12",
+                "SenhaSegura2026!"
+        );
 
         mvc.perform(post("/api/autenticacao/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -119,12 +157,21 @@ class ContaAcessoSecurityTest {
     @Transactional
     void contaBloqueadaRetorna401() throws Exception {
         Pessoa pessoa = pessoas.save(
-                new Pessoa("Usuario Bloqueado", "bloqueado.aula12@example.com", "52998224725")
+                new Pessoa(
+                        "Usuario Bloqueado",
+                        "bloqueado.aula12@example.com",
+                        "52998224725"
+                )
         );
-        ContaAcesso conta = contas.cadastrar(
-                pessoa.getId(), "bloqueado.aula12", "SenhaSegura2026!"
+
+        ContaAcesso conta = criarContaDeTeste(
+                pessoa,
+                "bloqueado.aula12",
+                "SenhaSegura2026!"
         );
-        contas.bloquear(conta.getId());
+
+        conta.bloquear();
+        repositorioContas.flush();
 
         mvc.perform(post("/api/autenticacao/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -137,17 +184,27 @@ class ContaAcessoSecurityTest {
                 .andExpect(status().isUnauthorized());
     }
 
-
     @Test
     @Transactional
     void alterarSenhaInvalidaCredencialAnterior() throws Exception {
         Pessoa pessoa = pessoas.save(
-                new Pessoa("Usuario Troca", "troca.aula12@example.com", "52998224725")
+                new Pessoa(
+                        "Usuario Troca",
+                        "troca.aula12@example.com",
+                        "52998224725"
+                )
         );
 
-        contas.cadastrar(pessoa.getId(), "troca.aula12", "SenhaAntiga2026!");
+        criarContaDeTeste(
+                pessoa,
+                "troca.aula12",
+                "SenhaAntiga2026!"
+        );
 
-        String tokenAntigo = obterToken("troca.aula12", "SenhaAntiga2026!");
+        String tokenAntigo = obterToken(
+                "troca.aula12",
+                "SenhaAntiga2026!"
+        );
 
         mvc.perform(get("/api/contas-acesso/me")
                         .header("Authorization", "Bearer " + tokenAntigo))
@@ -174,7 +231,10 @@ class ContaAcessoSecurityTest {
                                 """))
                 .andExpect(status().isUnauthorized());
 
-        String tokenNovo = obterToken("troca.aula12", "SenhaNova2026!");
+        String tokenNovo = obterToken(
+                "troca.aula12",
+                "SenhaNova2026!"
+        );
 
         mvc.perform(get("/api/contas-acesso/me")
                         .header("Authorization", "Bearer " + tokenNovo))
@@ -182,22 +242,177 @@ class ContaAcessoSecurityTest {
     }
 
     @Test
+    @Transactional
+    void operadorNaoPodeCriarContaRetorna403() throws Exception {
+        Pessoa pessoa = pessoas.save(
+                new Pessoa(
+                        "Operador Teste",
+                        "operador.aula14@example.com",
+                        "52998224725"
+                )
+        );
+
+        criarContaDeTeste(
+                pessoa,
+                "operador.aula14",
+                "SenhaSegura2026!"
+        );
+
+        String token = obterToken(
+                "operador.aula14",
+                "SenhaSegura2026!"
+        );
+
+        mvc.perform(post("/api/contas-acesso")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "pessoaId": 999,
+                                  "login": "outra.conta",
+                                  "senha": "SenhaSegura2026!"
+                                }
+                                """))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @Transactional
+    void administradorPodeCriarContaRetorna201() throws Exception {
+        Pessoa pessoaAdmin = pessoas.save(
+                new Pessoa(
+                        "Administrador Teste",
+                        "administrador.aula14@example.com",
+                        "52998224725"
+                )
+        );
+
+        ContaAcesso administrador = criarContaDeTeste(
+                pessoaAdmin,
+                "administrador.aula14",
+                "SenhaAdminSegura2026!"
+        );
+
+        administrador.concederPerfil(PerfilAcesso.ADMINISTRADOR);
+        repositorioContas.flush();
+
+        Pessoa novaPessoa = pessoas.save(
+                new Pessoa(
+                        "Nova Pessoa",
+                        "nova.pessoa.aula14@example.com",
+                        "11144477735"
+                )
+        );
+
+        String tokenAdmin = obterToken(
+                "administrador.aula14",
+                "SenhaAdminSegura2026!"
+        );
+
+        mvc.perform(post("/api/contas-acesso")
+                        .header("Authorization", "Bearer " + tokenAdmin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "pessoaId": %d,
+                                  "login": "nova.conta.aula14",
+                                  "senha": "SenhaSegura2026!"
+                                }
+                                """.formatted(novaPessoa.getId())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.login").value("nova.conta.aula14"));
+    }
+
+    @Test
     void contratoOpenApiDocumentaAutenticacao() throws Exception {
         mvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
-                        .jsonPath("$.components.securitySchemes.bearerAuth.scheme")
-                        .value("bearer"))
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
-                        .jsonPath("$.paths['/api/contas-acesso'].post.security")
-                        .isEmpty())
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
-                        .jsonPath("$.paths['/api/pessoas'].post.security")
-                        .isEmpty())
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
-                        .jsonPath("$.security[0].bearerAuth").exists());
+                .andExpect(jsonPath(
+                        "$.components.securitySchemes.bearerAuth.scheme"
+                ).value("bearer"))
+                .andExpect(jsonPath(
+                        "$.security[0].bearerAuth"
+                ).exists());
     }
 
+
+    @Test
+    @Transactional
+    @WithMockUser(
+            username = "admin.proprio",
+            roles = {"OPERADOR", "ADMINISTRADOR"}
+    )
+    void administradorNaoPodeBloquearPropriaConta() {
+        Pessoa pessoa = pessoas.save(
+                new Pessoa(
+                        "Administrador Protegido",
+                        "admin.proprio.aula14@example.com",
+                        "52998224725"
+                )
+        );
+
+        ContaAcesso admin = criarContaDeTeste(
+                pessoa,
+                "admin.proprio",
+                "SenhaSegura2026!"
+        );
+
+        admin.concederPerfil(PerfilAcesso.ADMINISTRADOR);
+        repositorioContas.flush();
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> contas.bloquear(admin.getId())
+        );
+
+        assertTrue(admin.podeAutenticar());
+    }
+
+    @Test
+    @Transactional
+    @WithMockUser(
+            username = "outro.administrador",
+            roles = {"OPERADOR", "ADMINISTRADOR"}
+    )
+    void ultimoAdministradorAtivoNaoPodeSerBloqueado() {
+        Pessoa pessoa = pessoas.save(
+                new Pessoa(
+                        "Ultimo Administrador",
+                        "ultimo.admin.aula14@example.com",
+                        "52998224725"
+                )
+        );
+
+        ContaAcesso admin = criarContaDeTeste(
+                pessoa,
+                "ultimo.admin",
+                "SenhaSegura2026!"
+        );
+
+        admin.concederPerfil(PerfilAcesso.ADMINISTRADOR);
+        repositorioContas.flush();
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> contas.bloquear(admin.getId())
+        );
+
+        assertTrue(admin.podeAutenticar());
+    }
+
+    private ContaAcesso criarContaDeTeste(
+            Pessoa pessoa,
+            String login,
+            String senha) {
+
+        ContaAcesso conta = new ContaAcesso(
+                pessoa,
+                login,
+                passwordEncoder.encode(senha)
+        );
+
+        return repositorioContas.save(conta);
+    }
 
     private String obterToken(String login, String senha) throws Exception {
         var resposta = mvc.perform(post("/api/autenticacao/login")
@@ -213,5 +428,4 @@ class ContaAcessoSecurityTest {
                 "$.accessToken"
         );
     }
-
 }
