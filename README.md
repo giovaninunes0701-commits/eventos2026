@@ -330,3 +330,23 @@ e rejeicao de tokens adulterados ou vencidos.
 
 JWT assinado nao e criptografado: o payload pode ser decodificado.
 Nunca inclua senhas, CPF ou outros dados confidenciais nos claims.
+
+## Aula 15 — Testes de software e JaCoCo
+
+Foram adicionados testes unitários para ContaAcesso e configurado o JaCoCo 0.8.16.
+
+- Suíte principal: 77 testes aprovados.
+- Cobertura mínima: 70% de linhas e 40% de branches.
+- TDD: fases RED, GREEN e REFACTOR demonstradas.
+- PostgreSQL: teste de integração executado separadamente, com sucesso.
+
+Executar a suíte principal:
+./mvnw clean verify
+
+Executar a integração PostgreSQL:
+./mvnw -Dtest=PostgresIntegracaoIT test
+
+Relatório da atividade: docs/15aula/RELATORIO_AULA15.md
+
+O teste PostgreSQL utiliza o banco local eventos2026_test.
+Senhas e tokens reais não devem ser enviados ao repositório.

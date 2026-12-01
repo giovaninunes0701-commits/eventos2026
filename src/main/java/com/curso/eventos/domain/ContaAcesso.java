@@ -73,13 +73,20 @@ public class ContaAcesso {
         this.status = StatusContaAcesso.ATIVA;
     }
 
+
+
     public void alterarSenha(String novoHash) {
-        if (novoHash == null || !novoHash.startsWith("{bcrypt}")) {
+        String prefixoBcrypt = "{bcrypt}";
+
+        if (novoHash == null ||
+                !novoHash.startsWith(prefixoBcrypt) ||
+                novoHash.substring(prefixoBcrypt.length()).isBlank()) {
             throw new IllegalArgumentException("Hash de senha invalido");
         }
 
         this.senhaHash = novoHash;
     }
+
 
     // Aula 14 - Substituir os perfis de uma conta
     public void substituirPerfis(Set<PerfilAcesso> novosPerfis) {
