@@ -20,45 +20,51 @@ public class TokenService {
     private final JwtProperties properties;
     private final Clock clock;
 
-    public TokenService(JwtEncoder encoder, JwtProperties properties) {
+    public TokenService(JwtEncoder encoder, JwtProperties properties, Clock clock) {
         this.encoder = encoder;
         this.properties = properties;
-        this.clock = Clock.systemUTC();
+        this.clock = clock;
     }
 
     public TokenAcesso emitir(Authentication authentication) {
+        return emitir(authentication, null);
+    }
+
+    public TokenAcesso emitir(Authentication authentication, String sessaoId) {
         if (authentication == null || !authentication.isAuthenticated()) {
             throw new IllegalArgumentException("Autenticacao obrigatoria");
         }
 
-        Instant emitidoEm = clock.instant();
-        Instant expiraEm = emitidoEm.plus(properties.expiration());
+        Instant agora = clock.instant();
+        Instant expiraEm = agora.plus(properties.expiration());
 
         List<String> perfis = authentication.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority)
                 .filter(valor -> valor.startsWith("ROLE_"))
-                .map(valor -> valor.substring("ROLE_".length()))
+                .map(valor -> valor.substring(5))
                 .sorted()
                 .toList();
 
-        JwtClaimsSet claims = JwtClaimsSet.builder()
+        var builder = JwtClaimsSet.builder()
                 .issuer(properties.issuer())
-                .issuedAt(emitidoEm)
+                .issuedAt(agora)
                 .expiresAt(expiraEm)
                 .subject(authentication.getName())
                 .id(UUID.randomUUID().toString())
-                .claim("perfis", perfis)
-                .build();
+                .claim("perfis", perfis);
 
-        String valor = encoder
-                .encode(JwtEncoderParameters.from(claims))
-                .getTokenValue();
+        if (sessaoId != null) {
+            builder.claim("sid", sessaoId);
+        }
+
+        String jwt = encoder.encode(
+                JwtEncoderParameters.from(builder.build())
+        ).getTokenValue();
 
         return new TokenAcesso(
-                valor,
+                jwt,
                 expiraEm,
                 properties.expiration().toSeconds()
         );
     }
-
 }

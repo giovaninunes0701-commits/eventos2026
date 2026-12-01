@@ -12,3 +12,5 @@ databaseChangeLog:
 
   - include:
       file: db/changelog/006-contas-acesso.yaml
+  - include:
+      file: db/changelog/007-sessoes-refresh-token.yaml

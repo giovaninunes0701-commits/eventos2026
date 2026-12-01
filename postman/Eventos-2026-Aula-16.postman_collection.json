@@ -1,0 +1,462 @@
+{
+  "info": {
+    "name": "Eventos 2026 - Aula 16 - Ciclo de Tokens",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Configure aula16.login e aula16.senha no ambiente local do Postman."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 - Login",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/autenticacao/login",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"login\":\"{{aula16.login}}\",\"senha\":\"{{aula16.senha}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Login 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "    const dados = pm.response.json();",
+              "    pm.test(\"Dois tokens recebidos\", () => {",
+              "        pm.expect(dados.accessToken).to.be.a(\"string\");",
+              "        pm.expect(dados.refreshToken).to.be.a(\"string\");",
+              "    });",
+              "    pm.environment.set(\"aula16.accessToken\", dados.accessToken);",
+              "    pm.environment.set(\"aula16.refreshToken\", dados.refreshToken);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 - Renovar tokens",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/autenticacao/refresh",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"refreshToken\":\"{{aula16.refreshToken}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Refresh 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "    const anterior = pm.environment.get(\"aula16.refreshToken\");",
+              "    const dados = pm.response.json();",
+              "    pm.test(\"Token rotacionado\", () => {",
+              "        pm.expect(dados.refreshToken).not.to.equal(anterior);",
+              "    });",
+              "    pm.environment.set(\"aula16.refreshAntigo\", anterior);",
+              "    pm.environment.set(\"aula16.refreshToken\", dados.refreshToken);",
+              "    pm.environment.set(\"aula16.accessToken\", dados.accessToken);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 - Reutilizar token antigo (401)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/autenticacao/refresh",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"refreshToken\":\"{{aula16.refreshAntigo}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Replay rejeitado\", () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 - Familia revogada (401)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/autenticacao/refresh",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"refreshToken\":\"{{aula16.refreshToken}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Familia revogada\", () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 - Novo login para logout",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/autenticacao/login",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"login\":\"{{aula16.login}}\",\"senha\":\"{{aula16.senha}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Login 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "    const dados = pm.response.json();",
+              "    pm.test(\"Dois tokens recebidos\", () => {",
+              "        pm.expect(dados.accessToken).to.be.a(\"string\");",
+              "        pm.expect(dados.refreshToken).to.be.a(\"string\");",
+              "    });",
+              "    pm.environment.set(\"aula16.accessToken\", dados.accessToken);",
+              "    pm.environment.set(\"aula16.refreshToken\", dados.refreshToken);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 - Logout da sessao",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/autenticacao/logout",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"refreshToken\":\"{{aula16.refreshToken}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Logout 204\", () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 - Access token ainda valido",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/contas-acesso/me",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{aula16.accessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Bearer ainda valido\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 - Refresh apos logout (401)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/autenticacao/refresh",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"refreshToken\":\"{{aula16.refreshToken}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Refresh revogado\", () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 - Login sessao A",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/autenticacao/login",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"login\":\"{{aula16.login}}\",\"senha\":\"{{aula16.senha}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Login 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "    const dados = pm.response.json();",
+              "    pm.test(\"Dois tokens recebidos\", () => {",
+              "        pm.expect(dados.accessToken).to.be.a(\"string\");",
+              "        pm.expect(dados.refreshToken).to.be.a(\"string\");",
+              "    });",
+              "    pm.environment.set(\"aula16.accessToken\", dados.accessToken);",
+              "    pm.environment.set(\"aula16.refreshToken\", dados.refreshToken);",
+              "}",
+              "",
+              "if (pm.response.code === 200) {",
+              "    pm.environment.set(\"aula16.sessaoA\", pm.response.json().refreshToken);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 - Login sessao B",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/autenticacao/login",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"login\":\"{{aula16.login}}\",\"senha\":\"{{aula16.senha}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Login 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "    const dados = pm.response.json();",
+              "    pm.test(\"Dois tokens recebidos\", () => {",
+              "        pm.expect(dados.accessToken).to.be.a(\"string\");",
+              "        pm.expect(dados.refreshToken).to.be.a(\"string\");",
+              "    });",
+              "    pm.environment.set(\"aula16.accessToken\", dados.accessToken);",
+              "    pm.environment.set(\"aula16.refreshToken\", dados.refreshToken);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11 - Logout global",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/autenticacao/logout-todos",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{aula16.accessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Logout global 204\", () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12 - Sessao A revogada",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/autenticacao/refresh",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"refreshToken\":\"{{aula16.sessaoA}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Sessao A rejeitada\", () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13 - Sessao B revogada",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/autenticacao/refresh",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"refreshToken\":\"{{aula16.refreshToken}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Sessao B rejeitada\", () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

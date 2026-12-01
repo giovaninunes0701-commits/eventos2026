@@ -12,6 +12,15 @@ import java.util.*;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
+    @ExceptionHandler(RefreshTokenInvalidoException.class)
+    public ResponseEntity<ApiError> refreshInvalido(
+            RefreshTokenInvalidoException ex,
+            HttpServletRequest request) {
+        return erro(HttpStatus.UNAUTHORIZED,
+                "Refresh token inválido ou expirado",
+                request, Map.of());
+    }
+
     private ResponseEntity<ApiError> erro(HttpStatus status,String message,HttpServletRequest request,Map<String,String> fields) {
         return ResponseEntity.status(status).body(new ApiError(Instant.now(),status.value(),status.getReasonPhrase(),message,request.getRequestURI(),fields));
     }

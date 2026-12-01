@@ -1,37 +1,67 @@
 package com.curso.eventos.api.controller;
 
-import com.curso.eventos.api.dto.LoginRequest;
-import com.curso.eventos.api.dto.TokenResponse;
-import com.curso.eventos.application.AutenticacaoService;
-import com.curso.eventos.application.TokenAcesso;
-
+import com.curso.eventos.api.dto.*;
+import com.curso.eventos.application.*;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/autenticacao")
 public class AutenticacaoController {
 
-    private final AutenticacaoService service;
+    private final AutenticacaoService autenticacao;
+    private final SessaoAutenticacaoService sessoes;
 
-    public AutenticacaoController(AutenticacaoService service) {
-        this.service = service;
+    public AutenticacaoController(
+            AutenticacaoService autenticacao,
+            SessaoAutenticacaoService sessoes) {
+        this.autenticacao = autenticacao;
+        this.sessoes = sessoes;
     }
 
-    @Operation(summary = "Autenticar e emitir JWT")
+    @Operation(summary = "Autenticar e emitir access e refresh tokens")
     @PostMapping("/login")
     public TokenResponse login(@Valid @RequestBody LoginRequest request) {
-        TokenAcesso token = service.autenticar(
-                request.login(),
-                request.senha()
-        );
+        Authentication usuario = autenticacao.autenticarCredenciais(
+                request.login(), request.senha());
+
+        return resposta(sessoes.iniciar(usuario));
+    }
+
+    @Operation(summary = "Renovar os tokens e invalidar o refresh anterior")
+    @PostMapping("/refresh")
+    public TokenResponse renovar(
+            @Valid @RequestBody RefreshTokenRequest request) {
+        return resposta(sessoes.renovar(request.refreshToken()));
+    }
+
+    @Operation(summary = "Encerrar a sessão atual")
+    @PostMapping("/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void logout(@RequestBody LogoutRequest request) {
+        sessoes.encerrar(request.refreshToken());
+    }
+
+    @Operation(summary = "Encerrar todas as sessões da conta")
+    @PostMapping("/logout-todos")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void logoutTodos(Authentication authentication) {
+        sessoes.encerrarTodas(authentication.getName());
+    }
+
+    private TokenResponse resposta(TokensAutenticacao par) {
+        TokenAcesso access = par.accessToken();
 
         return new TokenResponse(
-                token.valor(),
+                access.valor(),
                 "Bearer",
-                token.duracaoSegundos(),
-                token.expiraEm()
+                access.duracaoSegundos(),
+                access.expiraEm(),
+                par.refreshToken(),
+                par.refreshTokenExpiresAt()
         );
     }
 }

@@ -20,17 +20,17 @@ public class AutenticacaoService {
     }
 
     public TokenAcesso autenticar(String login, String senha) {
+        return tokenService.emitir(autenticarCredenciais(login, senha));
+    }
+
+    public Authentication autenticarCredenciais(String login, String senha) {
         try {
-            Authentication authentication = authenticationManager.authenticate(
+            return authenticationManager.authenticate(
                     UsernamePasswordAuthenticationToken.unauthenticated(login, senha)
             );
-
-            return tokenService.emitir(authentication);
-
         } catch (AuthenticationException exception) {
             throw new org.springframework.security.authentication.BadCredentialsException(
-                    "Login ou senha invalidos"
-            );
+                    "Login ou senha invalidos");
         }
     }
 }

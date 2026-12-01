@@ -350,3 +350,24 @@ Relatório da atividade: docs/15aula/RELATORIO_AULA15.md
 
 O teste PostgreSQL utiliza o banco local eventos2026_test.
 Senhas e tokens reais não devem ser enviados ao repositório.
+
+
+## Aula 16 — Ciclo de vida dos tokens
+
+Implementados refresh tokens opacos com SHA-256, rotação, expiração por inatividade e absoluta, detecção de reutilização e logout local/global.
+
+Endpoints:
+- POST `/api/autenticacao/login`
+- POST `/api/autenticacao/refresh`
+- POST `/api/autenticacao/logout`
+- POST `/api/autenticacao/logout-todos`
+
+Testes:
+- `./mvnw clean verify`
+- `./mvnw -Dtest=CicloTokenPostgresIT test`
+
+Relatório: `docs/16aula/RELATORIO_AULA16.md`
+
+Coleção Postman: `postman/Eventos-2026-Aula-16.postman_collection.json`
+
+O banco de integração é `eventos2026_test`, separado do desenvolvimento.
