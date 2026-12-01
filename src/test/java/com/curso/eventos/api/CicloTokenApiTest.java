@@ -133,6 +133,52 @@ class CicloTokenApiTest {
         renovarEsperando401(r2);
     }
 
+
+    @Test
+    void refreshAusenteOuEmBrancoRetorna401() throws Exception {
+        mvc.perform(post("/api/autenticacao/refresh")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message")
+                        .value("Refresh token inválido ou expirado"));
+
+        mvc.perform(post("/api/autenticacao/refresh")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(corpoRefresh(" ")))
+                .andExpect(status().isUnauthorized());
+
+        mvc.perform(post("/api/autenticacao/refresh"))
+                .andExpect(status().isUnauthorized());
+
+        mvc.perform(post("/api/autenticacao/logout"))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void contaBloqueadaNaoPodeRenovarSessao() throws Exception {
+        ContaAcesso conta = criarConta("token.bloqueio16");
+
+        String resposta = login("token.bloqueio16");
+        String refresh = valor(resposta, "refreshToken");
+
+        conta.bloquear();
+        contas.saveAndFlush(conta);
+
+        renovarEsperando401(refresh);
+
+        Integer total = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM sessao_refresh_token " +
+                "WHERE conta_acesso_id = ? " +
+                "AND motivo_revogacao = 'CONTA_INATIVA' " +
+                "AND revogada_em IS NOT NULL",
+                Integer.class,
+                conta.getId()
+        );
+
+        assertEquals(1, total);
+    }
+
     private ContaAcesso criarConta(String login) {
         Pessoa pessoa = pessoas.save(new Pessoa(
                 "Teste Aula 16",

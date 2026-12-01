@@ -72,3 +72,10 @@ O controle de revogação imediata de access tokens não faz parte desta aula.
 
 Material da Aula 16 do professor Jefferson Arpasserini:
 https://github.com/jeffersonarpasserini/suporteos2026/blob/main/docs/16aula/16aula.md
+
+## Complemento da revisão
+
+Decisão arquitetural:
+docs/16aula/DECISAO_ARQUITETURAL.md
+
+A revisão acrescenta testes para refresh token ausente ou vazio e para renovação de conta bloqueada, verificando o motivo CONTA_INATIVA no banco de testes.

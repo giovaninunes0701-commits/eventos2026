@@ -34,15 +34,20 @@ public class AutenticacaoController {
     @Operation(summary = "Renovar os tokens e invalidar o refresh anterior")
     @PostMapping("/refresh")
     public TokenResponse renovar(
-            @Valid @RequestBody RefreshTokenRequest request) {
-        return resposta(sessoes.renovar(request.refreshToken()));
+            @RequestBody(required = false) RefreshTokenRequest request) {
+        return resposta(sessoes.renovar(
+                request == null ? null : request.refreshToken()
+        ));
     }
 
     @Operation(summary = "Encerrar a sessão atual")
     @PostMapping("/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void logout(@RequestBody LogoutRequest request) {
-        sessoes.encerrar(request.refreshToken());
+    public void logout(
+            @RequestBody(required = false) LogoutRequest request) {
+        sessoes.encerrar(
+                request == null ? null : request.refreshToken()
+        );
     }
 
     @Operation(summary = "Encerrar todas as sessões da conta")
