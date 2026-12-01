@@ -2,6 +2,7 @@
 package com.curso.eventos.application;
 
 import com.curso.eventos.domain.ContaAcesso;
+import com.curso.eventos.domain.TipoEventoSeguranca;
 import com.curso.eventos.domain.Pessoa;
 import com.curso.eventos.repository.ContaAcessoRepository;
 import com.curso.eventos.repository.PessoaRepository;
@@ -22,14 +23,17 @@ public class ContaAcessoService {
     private final ContaAcessoRepository contas;
     private final PessoaRepository pessoas;
     private final PasswordEncoder passwordEncoder;
+    private final AuditoriaSegurancaService auditoria;
 
     public ContaAcessoService(
             ContaAcessoRepository contas,
             PessoaRepository pessoas,
-            PasswordEncoder passwordEncoder) {
+            PasswordEncoder passwordEncoder,
+            AuditoriaSegurancaService auditoria) {
         this.contas = contas;
         this.pessoas = pessoas;
         this.passwordEncoder = passwordEncoder;
+        this.auditoria = auditoria;
     }
 
     @Transactional
@@ -64,8 +68,18 @@ public class ContaAcessoService {
 
         String hash = passwordEncoder.encode(senha);
 
-        return contas.save(
+        ContaAcesso criada = contas.save(
                 new ContaAcesso(pessoa, loginNormalizado, hash));
+
+        auditoria.registrar(
+                TipoEventoSeguranca.CONTA_CRIADA,
+                idAtor(),
+                criada.getId(),
+                null,
+                null
+        );
+
+        return criada;
     }
 
     @Transactional
@@ -93,6 +107,14 @@ public class ContaAcessoService {
         }
 
         conta.alterarSenha(passwordEncoder.encode(novaSenha));
+
+        auditoria.registrar(
+                TipoEventoSeguranca.SENHA_ALTERADA,
+                conta.getId(),
+                conta.getId(),
+                null,
+                null
+        );
     }
 
     @Transactional(readOnly = true)
@@ -142,6 +164,15 @@ public class ContaAcessoService {
         }
 
         conta.bloquear();
+
+        auditoria.registrar(
+                TipoEventoSeguranca.STATUS_ALTERADO,
+                idAtor(),
+                conta.getId(),
+                null,
+                null
+        );
+
         return conta;
     }
 
@@ -150,6 +181,15 @@ public class ContaAcessoService {
     public ContaAcesso ativar(Long id) {
         ContaAcesso conta = buscarPorId(id);
         conta.ativar();
+
+        auditoria.registrar(
+                TipoEventoSeguranca.STATUS_ALTERADO,
+                idAtor(),
+                conta.getId(),
+                null,
+                null
+        );
+
         return conta;
     }
 
@@ -158,7 +198,7 @@ public class ContaAcessoService {
     @PreAuthorize("hasRole('ADMINISTRADOR')")
     public ContaAcesso alterarPerfis(Long id, Set<PerfilAcesso> novosPerfis) {
         if (novosPerfis == null || novosPerfis.isEmpty()
-                || novosPerfis.contains(null)) {
+                || novosPerfis.stream().anyMatch(java.util.Objects::isNull)) {
             throw new IllegalArgumentException(
                     "Informe ao menos um perfil valido");
         }
@@ -191,7 +231,31 @@ public class ContaAcessoService {
         }
 
         conta.substituirPerfis(novosPerfis);
+
+        auditoria.registrar(
+                TipoEventoSeguranca.PERFIS_ALTERADOS,
+                idAtor(),
+                conta.getId(),
+                null,
+                null
+        );
+
         return conta;
+    }
+
+
+    private Long idAtor() {
+        var autenticacao = SecurityContextHolder
+                .getContext()
+                .getAuthentication();
+
+        if (autenticacao == null || !autenticacao.isAuthenticated()) {
+            return null;
+        }
+
+        return contas.findByLoginIgnoreCase(autenticacao.getName())
+                .map(ContaAcesso::getId)
+                .orElse(null);
     }
 
 }

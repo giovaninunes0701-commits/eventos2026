@@ -24,11 +24,15 @@ public class AutenticacaoController {
 
     @Operation(summary = "Autenticar e emitir access e refresh tokens")
     @PostMapping("/login")
-    public TokenResponse login(@Valid @RequestBody LoginRequest request) {
-        Authentication usuario = autenticacao.autenticarCredenciais(
-                request.login(), request.senha());
+    public TokenResponse login(
+            @Valid @RequestBody LoginRequest request,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
 
-        return resposta(sessoes.iniciar(usuario));
+        return resposta(autenticacao.loginProtegido(
+                request.login(),
+                request.senha(),
+                httpRequest.getRemoteAddr()
+        ));
     }
 
     @Operation(summary = "Renovar os tokens e invalidar o refresh anterior")

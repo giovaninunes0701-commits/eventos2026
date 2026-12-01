@@ -56,6 +56,10 @@ public class SecurityConfig {
                                 "/api/autenticacao/refresh",
                                 "/api/autenticacao/logout")
                         .permitAll()
+                        .requestMatchers(
+                                "/api/auditoria-seguranca",
+                                "/api/auditoria-seguranca/**"
+                        ).hasRole("ADMINISTRADOR")
                         .requestMatchers(HttpMethod.POST, "/api/contas-acesso")
                         .hasRole("ADMINISTRADOR")
                         .requestMatchers(

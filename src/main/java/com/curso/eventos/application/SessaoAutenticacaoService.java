@@ -28,6 +28,7 @@ public class SessaoAutenticacaoService {
     private final TokenService tokens;
     private final RefreshTokenProperties properties;
     private final Clock clock;
+    private final AuditoriaSegurancaService auditoria;
     private final SecureRandom random = new SecureRandom();
 
     public SessaoAutenticacaoService(
@@ -35,12 +36,14 @@ public class SessaoAutenticacaoService {
             ContaAcessoRepository contas,
             TokenService tokens,
             RefreshTokenProperties properties,
-            Clock clock) {
+            Clock clock,
+            AuditoriaSegurancaService auditoria) {
         this.sessoes = sessoes;
         this.contas = contas;
         this.tokens = tokens;
         this.properties = properties;
         this.clock = clock;
+        this.auditoria = auditoria;
     }
 
     @Transactional
@@ -70,57 +73,75 @@ public class SessaoAutenticacaoService {
 
     @Transactional(noRollbackFor = RefreshTokenInvalidoException.class)
     public TokensAutenticacao renovar(String refreshToken) {
-        SessaoRefreshToken sessao = localizar(refreshToken);
-        Instant agora = clock.instant();
+        try {
+            SessaoRefreshToken sessao = localizar(refreshToken);
+            Instant agora = clock.instant();
 
-        if (sessao.foiUtilizada() || sessao.estaRevogada()) {
-            revogarFamilia(sessao, agora,
-                    MotivoRevogacaoRefreshToken.REUTILIZACAO);
-            throw new RefreshTokenInvalidoException();
+            if (sessao.foiUtilizada() || sessao.estaRevogada()) {
+                revogarFamilia(sessao, agora,
+                        MotivoRevogacaoRefreshToken.REUTILIZACAO);
+                throw new RefreshTokenInvalidoException();
+            }
+
+            if (!sessao.getConta().podeAutenticar()) {
+                revogarFamilia(sessao, agora,
+                        MotivoRevogacaoRefreshToken.CONTA_INATIVA);
+                throw new RefreshTokenInvalidoException();
+            }
+
+            if (sessao.expirouAbsolutamente(agora)) {
+                revogarFamilia(sessao, agora,
+                        MotivoRevogacaoRefreshToken.EXPIRACAO_ABSOLUTA);
+                throw new RefreshTokenInvalidoException();
+            }
+
+            if (sessao.expirouPorInatividade(
+                    agora, properties.idleTimeout())) {
+                revogarFamilia(sessao, agora,
+                        MotivoRevogacaoRefreshToken.INATIVIDADE);
+                throw new RefreshTokenInvalidoException();
+            }
+
+            sessao.marcarUtilizada(agora);
+
+            ContaAcesso conta = sessao.getConta();
+
+            var autoridades = conta.getPerfis().stream()
+                    .map(perfil -> new SimpleGrantedAuthority(
+                            "ROLE_" + perfil.name()))
+                    .toList();
+
+            Authentication autenticacao =
+                    UsernamePasswordAuthenticationToken.authenticated(
+                            conta.getLogin(),
+                            null,
+                            autoridades
+                    );
+
+            TokensAutenticacao par = emitirPar(
+                    conta,
+                    autenticacao,
+                    sessao.getFamiliaId(),
+                    agora,
+                    sessao.getExpiraEm()
+            );
+
+            auditoria.registrar(
+                    TipoEventoSeguranca.REFRESH_SUCESSO,
+                    conta.getId(),
+                    conta.getId(),
+                    null,
+                    null
+            );
+
+            return par;
+        } catch (RefreshTokenInvalidoException exception) {
+            auditoria.registrar(
+                    TipoEventoSeguranca.REFRESH_FALHA,
+                    null, null, null, null
+            );
+            throw exception;
         }
-
-        if (!sessao.getConta().podeAutenticar()) {
-            revogarFamilia(sessao, agora,
-                    MotivoRevogacaoRefreshToken.CONTA_INATIVA);
-            throw new RefreshTokenInvalidoException();
-        }
-
-        if (sessao.expirouAbsolutamente(agora)) {
-            revogarFamilia(sessao, agora,
-                    MotivoRevogacaoRefreshToken.EXPIRACAO_ABSOLUTA);
-            throw new RefreshTokenInvalidoException();
-        }
-
-        if (sessao.expirouPorInatividade(
-                agora, properties.idleTimeout())) {
-            revogarFamilia(sessao, agora,
-                    MotivoRevogacaoRefreshToken.INATIVIDADE);
-            throw new RefreshTokenInvalidoException();
-        }
-
-        sessao.marcarUtilizada(agora);
-
-        ContaAcesso conta = sessao.getConta();
-
-        var autoridades = conta.getPerfis().stream()
-                .map(perfil -> new SimpleGrantedAuthority(
-                        "ROLE_" + perfil.name()))
-                .toList();
-
-        Authentication autenticacao =
-                UsernamePasswordAuthenticationToken.authenticated(
-                        conta.getLogin(),
-                        null,
-                        autoridades
-                );
-
-        return emitirPar(
-                conta,
-                autenticacao,
-                sessao.getFamiliaId(),
-                agora,
-                sessao.getExpiraEm()
-        );
     }
 
     @Transactional
@@ -132,11 +153,20 @@ public class SessaoAutenticacaoService {
         String hash = calcularHash(refreshToken);
 
         sessoes.buscarPorHashParaAtualizacao(hash)
-                .ifPresent(sessao -> revogarFamilia(
-                        sessao,
-                        clock.instant(),
-                        MotivoRevogacaoRefreshToken.LOGOUT
-                ));
+                .ifPresent(sessao -> {
+                    revogarFamilia(
+                            sessao,
+                            clock.instant(),
+                            MotivoRevogacaoRefreshToken.LOGOUT
+                    );
+
+                    Long contaId = sessao.getConta().getId();
+
+                    auditoria.registrar(
+                            TipoEventoSeguranca.LOGOUT,
+                            contaId, contaId, null, null
+                    );
+                });
     }
 
     @Transactional
@@ -148,6 +178,14 @@ public class SessaoAutenticacaoService {
                 conta.getId(),
                 clock.instant(),
                 MotivoRevogacaoRefreshToken.LOGOUT_GLOBAL
+        );
+
+        auditoria.registrar(
+                TipoEventoSeguranca.LOGOUT_GLOBAL,
+                conta.getId(),
+                conta.getId(),
+                null,
+                null
         );
     }
 
