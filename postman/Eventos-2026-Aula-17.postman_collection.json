@@ -6,6 +6,38 @@
   },
   "item": [
     {
+      "name": "00 - Verificacao inicial",
+      "item": [
+        {
+          "name": "01 - API funcionando",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/health"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('API ativa', function () {",
+                  "  pm.expect(pm.response.json().status).to.eql('UP');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
+    },
+    {
       "name": "01 - Ciclo de sessao",
       "item": [
         {
@@ -530,6 +562,44 @@
     {
       "name": "03 - Bloqueio temporario",
       "item": [
+        {
+          "name": "00 - Verificar senha correta antes do bloqueio",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/autenticacao/login"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"login\": \"{{bloqueioLogin}}\", \"senha\": \"{{bloqueioSenhaCorreta}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Conta existe e senha correta funciona', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
         {
           "name": "01 - Falha de login 1/5",
           "request": {
